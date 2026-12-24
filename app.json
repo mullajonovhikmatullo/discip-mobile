@@ -1,25 +1,85 @@
 {
   "expo": {
-    "name": "intizom-mobile",
-    "slug": "intizom-mobile",
-    "version": "1.0.0",
+    "name": "Discip",
+    "slug": "discip",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": false,
+      "bundleIdentifier": "uz.discip.app",
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Profil rasmini tanlash uchun galereyaga ruxsat kerak."
+      }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#0B0C0F",
+        "foregroundImage": "./assets/android-icon-foreground.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.READ_CONTACTS",
+        "android.permission.WRITE_CONTACTS"
+      ],
+      "package": "uz.discip.app",
+      "versionCode": 2,
+      "runtimeVersion": {
+        "policy": "appVersion"
+      }
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "color": "#4f46e5"
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Qarz yozishda odamni kontaktlaringizdan tanlash uchun."
+        }
+      ],
+      "@react-native-community/datetimepicker",
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-light.png",
+          "imageWidth": 110,
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff",
+          "dark": {
+            "image": "./assets/splash-dark.png",
+            "backgroundColor": "#0B0C0F"
+          }
+        }
+      ],
+      "expo-font"
+    ],
+    "scheme": "discip",
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "c6c37254-8c9a-4887-9eeb-2e1420a66d9d"
+      }
+    },
+    "owner": "hikmatullo",
+    "runtimeVersion": {
+      "policy": "sdkVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/c6c37254-8c9a-4887-9eeb-2e1420a66d9d"
     }
   }
 }
