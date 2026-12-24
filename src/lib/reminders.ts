@@ -13,9 +13,19 @@ import { Habit, HabitLogs } from "./types";
 
 const DEFAULT_TIME = "09:00";
 const DAYS_AHEAD = 7;
-// iOS keeps at most 64 pending local notifications per app.
-const MAX_PENDING = 60;
+// iOS keeps at most 64 pending local notifications per app: habits get 44 of them,
+// debts and loans (money-reminders.ts) the other 20.
+const MAX_PENDING = 44;
 const CHANNEL = "habits";
+const PREFIX = "habit:";
+
+/** Cancel the planned notifications whose id starts with `prefix`. */
+export async function cancelByPrefix(prefix: string) {
+  const all = await Notifications.getAllScheduledNotificationsAsync();
+  await Promise.all(
+    all.filter((n) => n.identifier.startsWith(prefix)).map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)),
+  );
+}
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -26,10 +36,10 @@ Notifications.setNotificationHandler({
   }),
 });
 
-async function ensureChannel() {
+export async function ensureChannel(id = CHANNEL, name = "Odat eslatmalari") {
   if (Platform.OS !== "android") return;
-  await Notifications.setNotificationChannelAsync(CHANNEL, {
-    name: "Odat eslatmalari",
+  await Notifications.setNotificationChannelAsync(id, {
+    name,
     importance: Notifications.AndroidImportance.HIGH,
   });
 }
@@ -103,10 +113,11 @@ export function syncReminders(habits: Habit[], logs: HabitLogs) {
       const planned = planReminders(habits, logs);
       if (!perm.granted) return;
       await ensureChannel();
-      await Notifications.cancelAllScheduledNotificationsAsync();
+      await cancelByPrefix(PREFIX);
       for (const p of planned) {
         await Notifications.scheduleNotificationAsync({
-          content: { title: p.title, body: p.body, data: { habitId: p.habitId }, sound: true },
+          identifier: `${PREFIX}${p.habitId}:${dateKey(p.date)}`,
+          content: { title: p.title, body: p.body, data: { habitId: p.habitId, route: "/" }, sound: true },
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.DATE,
             date: p.date,

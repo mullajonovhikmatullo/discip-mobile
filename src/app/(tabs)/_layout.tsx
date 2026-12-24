@@ -4,10 +4,13 @@ import { Tabs, type BottomTabBarProps } from "expo-router/js-tabs";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import MaskedViewBase from "@react-native-masked-view/masked-view";
-import { ComponentType, ReactElement, ReactNode, useState } from "react";
-import { Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from "react-native";
+import * as Notifications from "expo-notifications";
+import { router } from "expo-router";
+import { ComponentType, ReactElement, ReactNode, useEffect, useState } from "react";
+import { AppState, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { requestCreateItem } from "../../lib/events";
+import { refreshMoneyReminders } from "../../lib/money-reminders";
 import { IconName } from "../../ui/components";
 import { useTheme } from "../../ui/theme";
 
@@ -146,7 +149,28 @@ function TabBar({ state, navigateToTab, insets }: BottomTabBarProps) {
   );
 }
 
+/** Keep debt / loan reminders current, and open the right section when one is tapped. */
+function useReminderWiring() {
+  useEffect(() => {
+    void refreshMoneyReminders();
+    const app = AppState.addEventListener("change", (state) => {
+      if (state === "active") void refreshMoneyReminders();
+    });
+    const open = (response: Notifications.NotificationResponse | null) => {
+      const route = response?.notification.request.content.data?.route;
+      if (route === "/debts" || route === "/") router.navigate(route);
+    };
+    void Notifications.getLastNotificationResponseAsync().then(open).catch(() => undefined);
+    const tapped = Notifications.addNotificationResponseReceivedListener(open);
+    return () => {
+      app.remove();
+      tapped.remove();
+    };
+  }, []);
+}
+
 export default function TabsLayout() {
+  useReminderWiring();
   return (
     <Tabs backBehavior="history" screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: "transparent" } }} tabBar={(props) => <TabBar {...props} />}>
       <Tabs.Screen name="index" />

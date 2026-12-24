@@ -18,6 +18,7 @@ import {
 import { useCreateItemHandler } from "../../lib/events";
 import { dotDate, formatMoney, UZ_MONTHS_CAP } from "../../lib/format";
 import { createLoan, deleteLoan as deleteLoanApi, fetchLoans, setLoanInstallmentPaid, updateLoan } from "../../lib/loans";
+import { refreshMoneyReminders } from "../../lib/money-reminders";
 import { Debt, DebtDirection, DebtPayment, Loan, LoanInstallment } from "../../lib/types";
 import { useFormValidation } from "../../lib/use-form-validation";
 import { ServerList, useServerList } from "../../lib/use-server-list";
@@ -151,6 +152,7 @@ export default function DebtsScreen() {
     try {
       place(data.id ? await updateDebt(data.id, data) : await createDebt(data));
       void refreshSummary();
+      void refreshMoneyReminders({ ask: !!data.dueDate });
       toast.success(data.id ? "Qarz yangilandi" : "Qarz qo'shildi");
     } catch (error) {
       showDebtError(error, data.id ? "Qarzni yangilab bo'lmadi" : "Qarzni qo'shib bo'lmadi");
@@ -165,6 +167,7 @@ export default function DebtsScreen() {
     try {
       await deleteDebtApi(d.id);
       void refreshSummary();
+      void refreshMoneyReminders();
       toast.success("Qarz o'chirildi");
     } catch (error) {
       l.restore(saved);
@@ -183,6 +186,7 @@ export default function DebtsScreen() {
     try {
       to.update(await setDebtPaid(d.id, next));
       void refreshSummary();
+      void refreshMoneyReminders();
     } catch (error) {
       from.restore(sf);
       to.restore(st);
@@ -195,6 +199,7 @@ export default function DebtsScreen() {
       const result = await addDebtPayment(id, payment);
       place(result.debt);
       void refreshSummary();
+      void refreshMoneyReminders();
       toast.success("To'lov qo'shildi");
     } catch (error) {
       showDebtError(error, "To'lovni qo'shib bo'lmadi");
@@ -247,11 +252,13 @@ export default function DebtsScreen() {
         setLoans((arr) => arr.map((l) => (l.id === updated.id ? updated : l)));
         setSection("loans");
         toast.success("Kredit yangilandi");
+        void refreshMoneyReminders({ ask: true });
       } else {
         const created = await createLoan(data);
         setLoans((arr) => [created, ...arr]);
         setSection("loans");
         toast.success("Kredit qo'shildi");
+        void refreshMoneyReminders({ ask: true });
       }
     } catch (error) {
       showDebtError(error, data.id ? "Kreditni yangilab bo'lmadi" : "Kreditni qo'shib bo'lmadi");
@@ -264,6 +271,7 @@ export default function DebtsScreen() {
     setLoans((arr) => arr.filter((l) => l.id !== id));
     try {
       await deleteLoanApi(id);
+      void refreshMoneyReminders();
       toast.success("Kredit o'chirildi");
     } catch (error) {
       setLoans(previous);
@@ -284,6 +292,7 @@ export default function DebtsScreen() {
     try {
       const updated = await setLoanInstallmentPaid(loanId, instId, nextPaid, paidDate);
       patch(() => updated);
+      void refreshMoneyReminders();
     } catch (error) {
       setLoans(previous);
       showDebtError(error, "Kredit to'lov holatini saqlab bo'lmadi");

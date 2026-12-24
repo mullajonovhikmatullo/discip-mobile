@@ -4,13 +4,15 @@ import * as ImagePicker from "expo-image-picker";
 import Constants from "expo-constants";
 import { router, useFocusEffect } from "expo-router";
 import { ComponentRef, ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Switch, View } from "react-native";
 import * as yup from "yup";
 import { ApiError, errorMessage, isSessionExpiredError } from "../../lib/api";
 import { changePassword, removeAvatar, updateProfile, uploadAvatar, useAuth } from "../../lib/auth";
 import { useFormValidation } from "../../lib/use-form-validation";
 import { emailSchema } from "../../lib/validation";
 import { fetchDebtSummary } from "../../lib/debts";
+import { moneyRemindersEnabled, refreshMoneyReminders, setMoneyRemindersEnabled } from "../../lib/money-reminders";
+import { requestReminderPermission } from "../../lib/reminders";
 import { fetchHabits } from "../../lib/habits";
 import { fetchTodoSummary } from "../../lib/todos";
 import { Avatar, Button, Card, Field, IconName, Input, Segmented, Sheet, T } from "../../ui/components";
@@ -258,6 +260,10 @@ export default function ProfileScreen() {
         </Card>
       </Group>
 
+      <Group title="Eslatmalar">
+        <MoneyReminderSetting />
+      </Group>
+
       <Group title="Hisob">
         <Card style={{ padding: 0 }}>
           <SettingRow icon="chart" label="Statistika" hint="Odat va xarajatlar tahlili" onPress={() => router.navigate("/stats")} />
@@ -281,6 +287,47 @@ export default function ProfileScreen() {
       />
       <PasswordSheet open={passwordOpen} onClose={() => setPasswordOpen(false)} />
     </Screen>
+  );
+}
+
+/** Debt and loan reminders: on by default, kept on this phone only. */
+function MoneyReminderSetting() {
+  const { colors } = useTheme();
+  const [on, setOn] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    void moneyRemindersEnabled().then(setOn);
+  }, []);
+
+  const change = async (next: boolean) => {
+    setOn(next);
+    if (next && !(await requestReminderPermission())) {
+      setOn(false);
+      await setMoneyRemindersEnabled(false);
+      toast.error("Bildirishnomalarga ruxsat berilmagan");
+      void Linking.openSettings();
+      return;
+    }
+    await setMoneyRemindersEnabled(next);
+    await refreshMoneyReminders();
+    toast.success(next ? "Qarz va kredit eslatmalari yoqildi" : "Qarz va kredit eslatmalari o'chirildi");
+  };
+
+  return (
+    <Card style={[styles.row, { gap: 12, padding: 14 }]}>
+      <View style={[styles.reminderIcon, { backgroundColor: colors.primarySoft }]}>
+        <Icon name="bell" size={17} color={colors.activeInk} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <T size={14} weight="600">
+          Qarz va kredit eslatmalari
+        </T>
+        <T size={12} muted>
+          Qarz muddatidan 1 kun oldin, kredit to'lovidan 3 va 1 kun oldin, soat 09:00 da
+        </T>
+      </View>
+      <Switch value={!!on} disabled={on === null} onValueChange={(v) => void change(v)} trackColor={{ true: colors.primary }} />
+    </Card>
   );
 }
 
@@ -445,6 +492,7 @@ function PasswordSheet({ open, onClose }: { open: boolean; onClose: () => void }
 }
 
 const styles = StyleSheet.create({
+  reminderIcon: { width: 34, height: 34, borderRadius: 6, alignItems: "center", justifyContent: "center" },
   avatarBusy: { borderRadius: 48, alignItems: "center", justifyContent: "center" },
   camera: { position: "absolute", right: 0, bottom: 0, width: 32, height: 32, borderRadius: 16, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   row: { flexDirection: "row", alignItems: "center" },
