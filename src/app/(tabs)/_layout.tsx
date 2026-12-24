@@ -159,6 +159,7 @@ function useReminderWiring() {
     const open = (response: Notifications.NotificationResponse | null) => {
       const route = response?.notification.request.content.data?.route;
       if (route === "/debts" || route === "/") router.navigate(route);
+      else if (route === "/expenses?report=last") router.navigate({ pathname: "/expenses", params: { report: "last" } });
     };
     void Notifications.getLastNotificationResponseAsync().then(open).catch(() => undefined);
     const tapped = Notifications.addNotificationResponseReceivedListener(open);

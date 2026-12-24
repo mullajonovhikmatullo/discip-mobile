@@ -310,7 +310,7 @@ function MoneyReminderSetting() {
     }
     await setMoneyRemindersEnabled(next);
     await refreshMoneyReminders();
-    toast.success(next ? "Qarz va kredit eslatmalari yoqildi" : "Qarz va kredit eslatmalari o'chirildi");
+    toast.success(next ? "Moliya eslatmalari yoqildi" : "Moliya eslatmalari o'chirildi");
   };
 
   return (
@@ -320,10 +320,10 @@ function MoneyReminderSetting() {
       </View>
       <View style={{ flex: 1 }}>
         <T size={14} weight="600">
-          Qarz va kredit eslatmalari
+          Moliya eslatmalari
         </T>
         <T size={12} muted>
-          Qarz muddatidan 1 kun oldin, kredit to'lovidan 3 va 1 kun oldin, soat 09:00 da
+          Qarz muddatidan 1 kun oldin, kredit to'lovidan 3 va 1 kun oldin (09:00), oy boshida xarajat hisoboti
         </T>
       </View>
       <Switch value={!!on} disabled={on === null} onValueChange={(v) => void change(v)} trackColor={{ true: colors.primary }} />

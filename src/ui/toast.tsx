@@ -5,7 +5,7 @@ import { Animated, StyleSheet, Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "./theme";
 
-type Kind = "success" | "error";
+type Kind = "success" | "error" | "warning";
 interface Item {
   id: number;
   kind: Kind;
@@ -27,6 +27,8 @@ const push = (kind: Kind, text: string) => {
 export const toast = {
   success: (text: string) => push("success", text),
   error: (text: string) => push("error", text),
+  /** A heads-up after a save that went through (e.g. a budget nearly used up). */
+  warning: (text: string) => push("warning", text),
 };
 
 export function ToastHost({ errorsOnly = false }: { errorsOnly?: boolean }) {
@@ -42,7 +44,11 @@ export function ToastHost({ errorsOnly = false }: { errorsOnly?: boolean }) {
       if (timer.current) clearTimeout(timer.current);
       setItem({ id: ++id, kind, text });
       void Haptics.notificationAsync(
-        kind === "success" ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error,
+        kind === "success"
+          ? Haptics.NotificationFeedbackType.Success
+          : kind === "warning"
+            ? Haptics.NotificationFeedbackType.Warning
+            : Haptics.NotificationFeedbackType.Error,
       ).catch(() => undefined);
       anim.setValue(0);
       Animated.spring(anim, { toValue: 1, useNativeDriver: true, friction: 8 }).start();
@@ -60,7 +66,7 @@ export function ToastHost({ errorsOnly = false }: { errorsOnly?: boolean }) {
   }, [anim, errorsOnly]);
 
   if (!item) return null;
-  const color = item.kind === "success" ? colors.success : colors.destructive;
+  const color = item.kind === "success" ? colors.success : item.kind === "warning" ? colors.warning : colors.destructive;
 
   return (
     <Animated.View
@@ -76,7 +82,7 @@ export function ToastHost({ errorsOnly = false }: { errorsOnly?: boolean }) {
         },
       ]}
     >
-      <Icon name={item.kind === "success" ? "checkmark-circle" : "alert-circle"} size={20} color={color} />
+      <Icon name={item.kind === "success" ? "checkmark-circle" : item.kind === "warning" ? "warning" : "alert-circle"} size={20} color={color} />
       <Text style={[styles.text, { color: colors.foreground }]}>{item.text}</Text>
     </Animated.View>
   );

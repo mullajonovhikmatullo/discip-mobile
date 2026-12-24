@@ -1,5 +1,5 @@
 import { apiPage, apiPaginatedRequest, apiRequest } from "./api";
-import { Expense, ExpenseBudget } from "./types";
+import { CategoryBudget, Expense, ExpenseBudget } from "./types";
 
 type ExpensePayload = Omit<Expense, "id" | "createdAt">;
 
@@ -49,4 +49,16 @@ export async function saveExpenseBudget(data: ExpenseBudget) {
 
 export async function deleteExpenseBudget() {
   await apiRequest<void>("/expenses/budget", { method: "DELETE" });
+}
+
+export async function fetchCategoryBudgets() {
+  return apiRequest<CategoryBudget[]>("/expenses/budget/categories", { method: "GET" });
+}
+
+/** Replace all category limits; categories left out lose theirs. */
+export async function saveCategoryBudgets(items: CategoryBudget[]) {
+  return apiRequest<CategoryBudget[]>("/expenses/budget/categories", {
+    method: "PUT",
+    body: JSON.stringify({ items }),
+  });
 }

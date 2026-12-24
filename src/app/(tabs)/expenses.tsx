@@ -1,27 +1,32 @@
 import { Icon } from "../../ui/icon";
-import { endOfMonth, format, getDaysInMonth, isThisMonth, isThisWeek, isToday, min as minDate, parseISO, startOfMonth, startOfWeek } from "date-fns";
+import { endOfMonth, format, getDaysInMonth, isThisMonth, isThisWeek, isToday, min as minDate, parseISO, startOfMonth, startOfWeek, subMonths } from "date-fns";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import * as yup from "yup";
 import { ApiError, errorMessage, isSessionExpiredError } from "../../lib/api";
-import { BudgetStatus, budgetProgress, monthlyFromWeekly } from "../../lib/budget";
+import { BudgetStatus, budgetProgress, categoryMonthSpent, crossingWarning, monthlyFromWeekly } from "../../lib/budget";
 import { todayKey } from "../../lib/date";
 import { useCreateItemHandler } from "../../lib/events";
 import {
   createExpense,
   deleteExpense as deleteExpenseApi,
   deleteExpenseBudget,
+  fetchCategoryBudgets,
   fetchExpenseBudget,
   fetchExpenseCount,
   fetchExpensesInRange,
+  saveCategoryBudgets,
   saveExpenseBudget,
   updateExpense,
 } from "../../lib/expenses";
 import { CATEGORIES, categoryMeta, formatByCurrency, formatMoney, groupDigits, sumByCurrency, UZ_WEEKDAYS, uzDate } from "../../lib/format";
-import { Expense, ExpenseBudget, ExpenseCategory } from "../../lib/types";
+import { CategoryBudget, Expense, ExpenseBudget, ExpenseCategory } from "../../lib/types";
 import { useFormValidation } from "../../lib/use-form-validation";
 import { amountSchema, pastOrTodaySchema } from "../../lib/validation";
 import { MonthCalendar } from "../../ui/calendar";
+import { CategoryBudgetCard, CategoryBudgetSheet } from "../../ui/category-budgets";
+import { MonthReportSheet } from "../../ui/month-report";
+import { useLocalSearchParams, router } from "expo-router";
 import {
   Button,
   Card,
@@ -66,6 +71,10 @@ export default function ExpensesScreen() {
   const [filterDate, setFilterDate] = useState(new Date());
   const [budget, setBudget] = useState<ExpenseBudget | null>(null);
   const [budgetOpen, setBudgetOpen] = useState(false);
+  const [categoryBudgets, setCategoryBudgets] = useState<CategoryBudget[]>([]);
+  const [categoryOpen, setCategoryOpen] = useState(false);
+  const [reportMonth, setReportMonth] = useState<Date | null>(null);
+  const params = useLocalSearchParams<{ report?: string }>();
   const [count, setCount] = useState(0);
   const loadedMonths = useRef(new Set<string>());
 
@@ -97,11 +106,13 @@ export default function ExpensesScreen() {
     try {
       const today = new Date();
       const periodStart = minDate([startOfMonth(today), startOfWeek(today, { weekStartsOn: 1 })]);
-      const [list, total, b] = await Promise.all([
+      const [list, total, b, cb] = await Promise.all([
         fetchExpensesInRange(ymd(periodStart), ymd(today)),
         fetchExpenseCount(),
         fetchExpenseBudget().catch(() => null),
+        fetchCategoryBudgets().catch(() => [] as CategoryBudget[]),
       ]);
+      setCategoryBudgets(cb);
       loadedMonths.current = new Set([format(today, "yyyy-MM")]);
       setExpenses(list);
       setCount(total);
@@ -122,6 +133,26 @@ export default function ExpensesScreen() {
     setOpen(true);
   };
   useCreateItemHandler(openNew);
+
+  // A tapped "month report" reminder opens last month's report.
+  useEffect(() => {
+    if (params.report !== "last") return;
+    setReportMonth(subMonths(new Date(), 1));
+    router.setParams({ report: undefined });
+  }, [params.report]);
+
+  /** After a save: warn when the expense took its category past 80% or past its limit. */
+  const budgetWarning = (before: Expense[], after: Expense[], e: Expense) => {
+    const budget = categoryBudgets.find((b) => b.category === e.category && b.currency === (e.currency ?? " so'm"));
+    if (!budget || !isThisMonth(parseISO(e.date))) return null;
+    return crossingWarning(
+      budget,
+      categoryMonthSpent(before, e.category, budget.currency),
+      categoryMonthSpent(after, e.category, budget.currency),
+      categoryMeta(e.category).label,
+      (n) => formatMoney(n, budget.currency),
+    );
+  };
 
   const dayItems = useMemo(() => {
     const key = ymd(filterDate);
@@ -147,15 +178,21 @@ export default function ExpensesScreen() {
     try {
       if (data.id) {
         const updated = await updateExpense(data.id, data);
-        setExpenses((arr) => arr.map((e) => (e.id === updated.id ? updated : e)));
+        const next = expenses.map((e) => (e.id === updated.id ? updated : e));
+        setExpenses(next);
         showDay(updated.date);
-        toast.success("Xarajat yangilandi");
+        const warning = budgetWarning(expenses, next, updated);
+        if (warning) toast.warning(warning);
+        else toast.success("Xarajat yangilandi");
       } else {
         const created = await createExpense(data);
-        setExpenses((arr) => [created, ...arr]);
+        const next = [created, ...expenses];
+        setExpenses(next);
         setCount((n) => n + 1);
         showDay(created.date);
-        toast.success("Xarajat qo'shildi");
+        const warning = budgetWarning(expenses, next, created);
+        if (warning) toast.warning(warning);
+        else toast.success("Xarajat qo'shildi");
       }
     } catch (error) {
       showExpenseError(error, data.id ? "Xarajatni yangilab bo'lmadi" : "Xarajatni qo'shib bo'lmadi");
@@ -197,6 +234,16 @@ export default function ExpensesScreen() {
     }
   };
 
+  const saveCategories = async (items: CategoryBudget[]) => {
+    try {
+      setCategoryBudgets(await saveCategoryBudgets(items));
+      toast.success(items.length ? "Kategoriya limitlari saqlandi" : "Kategoriya limitlari olib tashlandi");
+    } catch (error) {
+      showExpenseError(error, "Limitlarni saqlab bo'lmadi");
+      throw error;
+    }
+  };
+
   const isFilterToday = ymd(filterDate) === todayKey();
 
   return (
@@ -231,6 +278,15 @@ export default function ExpensesScreen() {
       </GradientBox>
 
       {!loading && <BudgetCard budget={budget} expenses={expenses} onEdit={() => setBudgetOpen(true)} />}
+      {!loading && (
+        <CategoryBudgetCard
+          budgets={categoryBudgets}
+          expenses={expenses}
+          onEdit={() => setCategoryOpen(true)}
+          // Early in a month the finished one is the more useful report.
+          onReport={() => setReportMonth(new Date().getDate() <= 5 ? subMonths(new Date(), 1) : new Date())}
+        />
+      )}
 
       {loading ? (
         <Loader />
@@ -296,6 +352,8 @@ export default function ExpensesScreen() {
       )}
 
       <ExpenseSheet open={open} onClose={() => setOpen(false)} expense={editing} defaultDate={ymd(filterDate)} onSave={save} />
+      <CategoryBudgetSheet open={categoryOpen} onClose={() => setCategoryOpen(false)} budgets={categoryBudgets} onSave={saveCategories} />
+      <MonthReportSheet open={!!reportMonth} initialMonth={reportMonth ?? new Date()} budgets={categoryBudgets} onClose={() => setReportMonth(null)} />
       <BudgetSheet open={budgetOpen} onClose={() => setBudgetOpen(false)} budget={budget} onSave={saveBudget} onDelete={removeBudget} />
     </Screen>
   );

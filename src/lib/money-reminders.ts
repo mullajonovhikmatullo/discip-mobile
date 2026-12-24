@@ -4,7 +4,7 @@ import { addDays, parseISO } from "date-fns";
 import { Platform } from "react-native";
 import { apiRequest } from "./api";
 import { dateKey } from "./date";
-import { formatMoney } from "./format";
+import { formatMoney, UZ_MONTHS_CAP } from "./format";
 import { fetchLoans } from "./loans";
 import { cancelByPrefix, ensureChannel, requestReminderPermission } from "./reminders";
 import { Debt, Loan } from "./types";
@@ -121,6 +121,19 @@ export function planMoneyReminders(debts: Debt[], loans: Loan[], now = new Date(
   return out.sort((a, b) => a.date.getTime() - b.date.getTime()).slice(0, MAX_PENDING);
 }
 
+/** On the 1st at 10:00: the month just ended is ready to review. */
+function planMonthReport(now = new Date()): Planned & { route: string } {
+  const first = new Date(now.getFullYear(), now.getMonth() + 1, 1, 10, 0, 0, 0);
+  const ended = UZ_MONTHS_CAP[now.getMonth()];
+  return {
+    id: `${PREFIX}report:${dateKey(first)}`,
+    date: first,
+    title: `${ended} oyi hisoboti tayyor`,
+    body: "Qancha sarfladingiz, qaysi limitlarda qoldingiz: ko'rib chiqing.",
+    route: "/expenses?report=last",
+  };
+}
+
 let queue: Promise<void> = Promise.resolve();
 
 /**
@@ -145,13 +158,13 @@ export function refreshMoneyReminders({ ask = false }: { ask?: boolean } = {}) {
         apiRequest<Debt[]>("/debts?isPaid=false", { method: "GET" }),
         fetchLoans(),
       ]);
-      const planned = planMoneyReminders(debts, loans);
+      const planned: (Planned & { route?: string })[] = [...planMoneyReminders(debts, loans), planMonthReport()];
       await ensureChannel(CHANNEL, "Qarz va kredit eslatmalari");
       await cancelByPrefix(PREFIX);
       for (const p of planned) {
         await Notifications.scheduleNotificationAsync({
           identifier: p.id,
-          content: { title: p.title, body: p.body, data: { route: "/debts" }, sound: true },
+          content: { title: p.title, body: p.body, data: { route: p.route ?? "/debts" }, sound: true },
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.DATE,
             date: p.date,

@@ -1,6 +1,6 @@
-import { endOfWeek, getDate, getDaysInMonth, startOfMonth, startOfWeek } from "date-fns";
+import { endOfMonth, endOfWeek, getDate, getDaysInMonth, startOfMonth, startOfWeek } from "date-fns";
 import { dateKey } from "./date";
-import { Expense, ExpenseBudget } from "./types";
+import { CategoryBudget, Expense, ExpenseBudget, ExpenseCategory } from "./types";
 
 export type BudgetStatus = "ok" | "ahead" | "over";
 
@@ -68,4 +68,57 @@ export function budgetProgress(budget: ExpenseBudget, expenses: Expense[], now =
     daysLeftInWeek: 7 - dayOfWeek,
     status,
   };
+}
+
+/** Share of a limit at which the user is warned. */
+export const WARN_AT = 0.8;
+
+export type LimitLevel = "ok" | "warn" | "over";
+
+export const limitLevel = (spent: number, limit: number): LimitLevel =>
+  limit <= 0 ? "ok" : spent > limit ? "over" : spent >= limit * WARN_AT ? "warn" : "ok";
+
+/** Spent in one category during the month of `month`, in the limit's currency. */
+export function categoryMonthSpent(expenses: Expense[], category: ExpenseCategory, currency: string, month = new Date()) {
+  const from = dateKey(startOfMonth(month));
+  const to = dateKey(endOfMonth(month));
+  return expenses.reduce(
+    (sum, e) =>
+      e.category === category && (e.currency ?? " so'm") === currency && e.date >= from && e.date <= to ? sum + e.amount : sum,
+    0,
+  );
+}
+
+export interface CategoryProgress extends CategoryBudget {
+  spent: number;
+  pct: number;
+  level: LimitLevel;
+}
+
+export function categoryProgress(budgets: CategoryBudget[], expenses: Expense[], month = new Date()): CategoryProgress[] {
+  return budgets.map((b) => {
+    const spent = categoryMonthSpent(expenses, b.category, b.currency, month);
+    return { ...b, spent, pct: b.monthlyAmount > 0 ? (spent / b.monthlyAmount) * 100 : 0, level: limitLevel(spent, b.monthlyAmount) };
+  });
+}
+
+/**
+ * The warning to show after an expense is saved, when it moved its category's month
+ * past 80% or past the limit; null when nothing changed level.
+ */
+export function crossingWarning(
+  budget: CategoryBudget | undefined,
+  before: number,
+  after: number,
+  label: string,
+  money: (n: number) => string,
+) {
+  if (!budget) return null;
+  const was = limitLevel(before, budget.monthlyAmount);
+  const now = limitLevel(after, budget.monthlyAmount);
+  if (now === was || now === "ok") return null;
+  const pct = Math.round((after / budget.monthlyAmount) * 100);
+  return now === "over"
+    ? `${label}: oylik limitdan ${money(after - budget.monthlyAmount)} oshib ketdi`
+    : `${label}: oylik limitning ${pct}% ishlatildi, ${money(budget.monthlyAmount - after)} qoldi`;
 }

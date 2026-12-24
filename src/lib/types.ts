@@ -45,6 +45,13 @@ export interface Expense {
   createdAt: string;
 }
 
+/** A monthly spending limit for one category. */
+export interface CategoryBudget {
+  category: ExpenseCategory;
+  monthlyAmount: number;
+  currency: string;
+}
+
 export interface ExpenseBudget {
   weeklyAmount: number;
   currency: string; // " so'm" | "$"
